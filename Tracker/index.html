@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Live Location Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <style>
+      #map {
+        height: 500px;
+        width: 100%;
+        border-radius: 0.75rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+      }
+
+      .pulse {
+        animation: pulse 2s infinite;
+      }
+
+      @keyframes pulse {
+        0% {
+          transform: scale(0.95);
+          box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7);
+        }
+        70% {
+          transform: scale(1);
+          box-shadow: 0 0 0 10px rgba(59, 130, 246, 0);
+        }
+        100% {
+          transform: scale(0.95);
+          box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+        }
+      }
+
+      .copy-btn {
+        transition: all 0.2s ease;
+      }
+
+      .copy-btn:hover {
+        transform: translateY(-2px);
+      }
+
+      .copy-btn:active {
+        transform: translateY(0);
+      }
+
+      .status-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+    </style>
+  </head>
+  <body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-5xl">
+      <div class="text-center mb-10">
+        <div class="flex justify-center items-center mb-4">
+          <img
+            src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/e2a4c96d-9f04-4842-bc6f-29f3cd25201f.png"
+            alt="Black radar dish icon with glowing blue scanning beam, centered on white background"
+            class="w-20 h-20 rounded-full"
+          />
+        </div>
+        <h1 class="text-4xl font-bold text-gray-800 mb-2">
+          Live Location Tracker
+        </h1>
+        <p class="text-gray-600 max-w-2xl mx-auto">
+          Create shareable links to track locations in real-time
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
+        <!-- Create Tracker Section -->
+        <div class="bg-white p-6 rounded-xl shadow-md">
+          <h2 class="text-xl font-semibold mb-4 text-gray-800">
+            Create a New Tracker
+          </h2>
+          <p class="text-gray-600 mb-6">
+            Generate a shareable link to track someone's location. When they
+            open the link, their location will appear here.
+          </p>
+
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1"
+                >Tracker Name</label
+              >
+              <input
+                type="text"
+                id="trackerName"
+                placeholder="My Tracker"
+                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1"
+                >Duration (hours)</label
+              >
+              <select
+                id="trackerDuration"
+                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="1">1 hour</option>
+                <option value="4">4 hours</option>
+                <option value="8">8 hours</option>
+                <option value="24">24 hours</option>
+              </select>
+            </div>
+
+            <div class="pt-2">
+              <button
+                id="createTrackerBtn"
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md transition"
+              >
+                Create Tracking Link
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Link Section -->
+        <div class="bg-white p-6 rounded-xl shadow-md">
+          <h2 class="text-xl font-semibold mb-4 text-gray-800">
+            Your Tracking Link
+          </h2>
+          <p class="text-gray-600 mb-6">
+            Share this link with someone to start receiving their location
+            updates.
+          </p>
+
+          <div id="linkOutput" class="hidden space-y-4">
+            <div class="flex items-start">
+              <input
+                type="text"
+                id="trackerLink"
+                readonly
+                class="flex-1 px-3 py-2 border border-gray-300 rounded-l-md focus:outline-none"
+              />
+              <button
+                id="copyLinkBtn"
+                class="copy-btn bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-r-md font-medium"
+              >
+                Copy
+              </button>
+            </div>
+
+            <div id="trackerInfo" class="mt-4 space-y-2">
+              <div class="flex items-center">
+                <div class="status-dot bg-gray-400 mr-2" id="statusDot"></div>
+                <span id="statusText" class="text-sm text-gray-600"
+                  >Not yet opened</span
+                >
+              </div>
+              <p class="text-sm text-gray-500">
+                Expires in: <span id="expiryTime">24</span> hours
+              </p>
+            </div>
+
+            <div class="pt-2">
+              <div class="border border-gray-200 rounded-md overflow-hidden">
+                <div class="flex">
+                  <button
+                    id="mapTabBtn"
+                    class="flex-1 py-2 px-4 bg-blue-600 text-white"
+                  >
+                    Map View
+                  </button>
+                  <button
+                    id="tableTabBtn"
+                    class="flex-1 py-2 px-4 bg-gray-200 text-gray-700 hover:bg-gray-300"
+                  >
+                    Data View
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            id="instructions"
+            class="hidden mt-6 bg-blue-50 p-4 rounded-md border border-blue-200"
+          >
+            <h3 class="font-medium text-blue-800 mb-2">Instructions</h3>
+            <ol
+              class="list-decimal list-inside space-y-1 text-sm text-blue-700"
+            >
+              <li>Share this link with the person you want to track</li>
+              <li>They must open the link in a mobile browser</li>
+              <li>They need to allow location access when prompted</li>
+              <li>Their location will start appearing on the map</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map Section -->
+      <div class="bg-white p-6 rounded-xl shadow-md">
+        <div
+          id="emptyState"
+          class="flex flex-col items-center justify-center py-12"
+        >
+          <img
+            src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/090ea666-dcf9-4290-b59c-8f58521ffab8.png"
+            alt="Map interface with a blinking blue location dot indicating tracking functionality"
+            class="w-64 mb-4"
+          />
+          <h3 class="text-xl font-medium text-gray-700 mb-2">
+            No active tracker
+          </h3>
+          <p class="text-gray-500 text-center max-w-md">
+            Create and share a tracking link to see locations appear here.
+          </p>
+        </div>
+
+        <div id="contentContainer" class="hidden">
+          <div id="mapView" class="space-y-4">
+            <div id="map"></div>
+          </div>
+
+          <div id="tableView" class="hidden overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+              <thead class="bg-gray-50">
+                <tr>
+                  <th
+                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  >
+                    Time
+                  </th>
+                  <th
+                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  >
+                    Location
+                  </th>
+                  <th
+                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  >
+                    Accuracy
+                  </th>
+                  <th
+                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  >
+                    Map
+                  </th>
+                </tr>
+              </thead>
+              <tbody
+                id="locationData"
+                class="bg-white divide-y divide-gray-200"
+              >
+                <!-- Will be populated by JavaScript -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        // DOM Elements
+        const createTrackerBtn = document.getElementById("createTrackerBtn");
+        const trackerName = document.getElementById("trackerName");
+        const trackerDuration = document.getElementById("trackerDuration");
+        const linkOutput = document.getElementById("linkOutput");
+        const trackerLink = document.getElementById("trackerLink");
+        const copyLinkBtn = document.getElementById("copyLinkBtn");
+        const statusDot = document.getElementById("statusDot");
+        const statusText = document.getElementById("statusText");
+        const expiryTime = document.getElementById("expiryTime");
+        const instructions = document.getElementById("instructions");
+        const emptyState = document.getElementById("emptyState");
+        const contentContainer = document.getElementById("contentContainer");
+        const mapView = document.getElementById("mapView");
+        const tableView = document.getElementById("tableView");
+        const mapTabBtn = document.getElementById("mapTabBtn");
+        const tableTabBtn = document.getElementById("tableTabBtn");
+        const locationData = document.getElementById("locationData");
+
+        // Map variables
+        let map;
+        let markers = [];
+        let polyline;
+
+        // Current tracker data
+        let currentTracker = {
+          id: null,
+          name: "",
+          startTime: null,
+          endTime: null,
+          locations: [],
+          active: false,
+        };
+
+        // Initialize tabs
+        mapTabBtn.addEventListener("click", () => {
+          mapView.classList.remove("hidden");
+          tableView.classList.add("hidden");
+          mapTabBtn.classList.remove("bg-gray-200", "text-gray-700");
+          mapTabBtn.classList.add("bg-blue-600", "text-white");
+          tableTabBtn.classList.remove("bg-blue-600", "text-white");
+          tableTabBtn.classList.add("bg-gray-200", "text-gray-700");
+          if (map && currentTracker.locations.length > 0) {
+            setTimeout(() => {
+              map.invalidateSize();
+              if (currentTracker.locations.length > 0) {
+                const lastLoc =
+                  currentTracker.locations[currentTracker.locations.length - 1];
+                map.setView([lastLoc.latitude, lastLoc.longitude], 15);
+              }
+            }, 100);
+          }
+        });
+
+        tableTabBtn.addEventListener("click", () => {
+          mapView.classList.add("hidden");
+          tableView.classList.remove("hidden");
+          tableTabBtn.classList.remove("bg-gray-200", "text-gray-700");
+          tableTabBtn.classList.add("bg-blue-600", "text-white");
+          mapTabBtn.classList.remove("bg-blue-600", "text-white");
+          mapTabBtn.classList.add("bg-gray-200", "text-gray-700");
+        });
+
+        // Create tracker button
+        createTrackerBtn.addEventListener("click", () => {
+          const name = trackerName.value.trim() || "My Tracker";
+          const duration = parseInt(trackerDuration.value, 10);
+
+          // Generate unique ID for the tracker
+          const trackerId =
+            "track-" + Math.random().toString(36).substring(2, 9);
+
+          // Calculate expiry time (now + duration hours)
+          const startTime = new Date();
+          const endTime = new Date(
+            startTime.getTime() + duration * 60 * 60 * 1000
+          );
+
+          currentTracker = {
+            id: trackerId,
+            name: name,
+            startTime: startTime,
+            endTime: endTime,
+            locations: [],
+            active: false,
+          };
+
+          // Generate tracking URL
+          const trackingUrl = `${window.location.origin}${window.location.pathname}?tracker=${trackerId}`;
+          trackerLink.value = trackingUrl;
+
+          // Show the link and hide empty state
+          linkOutput.classList.remove("hidden");
+          instructions.classList.remove("hidden");
+          emptyState.classList.add("hidden");
+          contentContainer.classList.remove("hidden");
+
+          // Initialize map if not already done
+          initMap();
+
+          // Update expiry time display
+          expiryTime.textContent = duration;
+
+          // Reset status
+          statusDot.classList.remove("bg-green-500", "pulse", "bg-red-500");
+          statusDot.classList.add("bg-gray-400");
+          statusText.textContent = "Not yet opened";
+
+          // Display the "Create Link" modal/dialog
+          showTrackerCreatedDialog(trackingUrl, name, duration);
+        });
+
+        // Copy link button
+        copyLinkBtn.addEventListener("click", () => {
+          trackerLink.select();
+          document.execCommand("copy");
+
+          // Show feedback
+          const originalText = copyLinkBtn.textContent;
+          copyLinkBtn.textContent = "Copied!";
+          copyLinkBtn.classList.add("bg-green-600");
+          copyLinkBtn.classList.remove("bg-blue-600", "hover:bg-blue-700");
+
+          setTimeout(() => {
+            copyLinkBtn.textContent = originalText;
+            copyLinkBtn.classList.remove("bg-green-600");
+            copyLinkBtn.classList.add("bg-blue-600", "hover:bg-blue-700");
+          }, 2000);
+        });
+
+        // Initialize map
+        function initMap() {
+          if (!map) {
+            map = L.map("map").setView([0, 0], 2);
+
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+              attribution:
+                '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            }).addTo(map);
+
+            polyline = L.polyline([], { color: "blue", weight: 3 }).addTo(map);
+          } else {
+            map.eachLayer((layer) => {
+              if (layer instanceof L.Polyline) {
+                map.removeLayer(layer);
+              }
+            });
+
+            markers.forEach((marker) => {
+              map.removeLayer(marker);
+            });
+            markers = [];
+
+            polyline = L.polyline([], { color: "blue", weight: 3 }).addTo(map);
+
+            map.setView([0, 0], 2);
+          }
+        }
+
+        // Update the map with new location
+        function updateMap(location) {
+          if (!map) return;
+
+          const coords = [location.latitude, location.longitude];
+
+          // Add marker
+          const marker = L.marker(coords).addTo(map).bindPopup(`
+                        <b>${currentTracker.name}</b><br>
+                        ${new Date(location.timestamp).toLocaleString()}<br>
+                        Accuracy: ${Math.round(location.accuracy)}m
+                    `);
+
+          markers.push(marker);
+
+          // Add to polyline
+          const polylineCoords = polyline.getLatLngs();
+          polylineCoords.push(coords);
+          polyline.setLatLngs(polylineCoords);
+
+          // Center map on new location
+          map.setView(coords, 15);
+
+          // Add to table
+          addToLocationTable(location);
+        }
+
+        // Add location to the table view
+        function addToLocationTable(location) {
+          const row = document.createElement("tr");
+
+          const timeCell = document.createElement("td");
+          timeCell.className =
+            "px-6 py-4 whitespace-nowrap text-sm text-gray-500";
+          timeCell.textContent = new Date(location.timestamp).toLocaleString();
+
+          const locationCell = document.createElement("td");
+          locationCell.className =
+            "px-6 py-4 whitespace-nowrap text-sm text-gray-500";
+          locationCell.textContent = `${location.latitude.toFixed(
+            6
+          )}, ${location.longitude.toFixed(6)}`;
+
+          const accuracyCell = document.createElement("td");
+          accuracyCell.className =
+            "px-6 py-4 whitespace-nowrap text-sm text-gray-500";
+          accuracyCell.textContent = `${Math.round(location.accuracy)} meters`;
+
+          const mapCell = document.createElement("td");
+          mapCell.className =
+            "px-6 py-4 whitespace-nowrap text-sm text-gray-500";
+          const mapLink = document.createElement("a");
+          mapLink.href = `https://www.google.com/maps?q=${location.latitude},${location.longitude}`;
+          mapLink.target = "_blank";
+          mapLink.className = "text-blue-600 hover:text-blue-800";
+          mapLink.textContent = "View";
+          mapCell.appendChild(mapLink);
+
+          row.appendChild(timeCell);
+          row.appendChild(locationCell);
+          row.appendChild(accuracyCell);
+          row.appendChild(mapCell);
+
+          locationData.prepend(row);
+        }
+
+        // Simulate receiving location updates (in a real app, this would come from backend/websocket)
+        function simulateLocationUpdate() {
+          if (!currentTracker.id) return;
+
+          // Mock location data (in real app, this would come from the device being tracked)
+          const mockLocation = {
+            latitude: 37.7749 + (Math.random() * 0.02 - 0.01),
+            longitude: -122.4194 + (Math.random() * 0.02 - 0.01),
+            accuracy: 10 + Math.random() * 30,
+            timestamp: new Date().getTime(),
+          };
+
+          currentTracker.locations.push(mockLocation);
+          currentTracker.active = true;
+
+          // Update UI
+          statusDot.classList.remove("bg-gray-400");
+          statusDot.classList.add("bg-green-500", "pulse");
+          statusText.textContent = "Active - Location received";
+
+          updateMap(mockLocation);
+
+          // Continue updating every 10 seconds for demo
+          setTimeout(simulateLocationUpdate, 10000);
+        }
+
+        // Check if we have a tracker in URL (simulating the other user's view)
+        const urlParams = new URLSearchParams(window.location.search);
+        const trackerIdFromUrl = urlParams.get("tracker");
+
+        if (trackerIdFromUrl) {
+          // This is the view that would appear when someone opens the tracking link
+          showTrackingView(trackerIdFromUrl);
+        }
+
+        function showTrackingView(trackerId) {
+          document.body.innerHTML = `
+                    <div class="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4">
+                        <div class="bg-white p-8 rounded-xl shadow-md max-w-md w-full text-center">
+                            <div class="mb-6">
+                                <img src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/3bf84a2c-3e27-434f-a2a9-473261a6f3d3.png" alt="Pulsing blue location indicator on a map interface" class="w-24 h-24 mx-auto mb-4" />
+                                <h1 class="text-2xl font-bold text-gray-800 mb-2">Share Your Location</h1>
+                                <p class="text-gray-600 mb-6">The link you opened is requesting to track your location in real-time.</p>
+                            </div>
+                            
+                            <div class="space-y-4">
+                                <button id="shareLocationBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-4 rounded-md transition flex items-center justify-center">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                                        <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" />
+                                    </svg>
+                                    Share My Location
+                                </button>
+                                
+                                <button id="cancelBtn" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-3 px-4 rounded-md transition">
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+          const shareLocationBtn = document.getElementById("shareLocationBtn");
+          const cancelBtn = document.getElementById("cancelBtn");
+
+          shareLocationBtn.addEventListener("click", () => {
+            if (navigator.geolocation) {
+              shareLocationBtn.innerHTML = `
+                            <svg class="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Sharing...
+                        `;
+
+              const watchId = navigator.geolocation.watchPosition(
+                (position) => {
+                  // In a real app, this would send to your backend
+                  console.log("Location update:", position);
+
+                  // Update UI
+                  shareLocationBtn.innerHTML = `
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2 animate-pulse" viewBox="0 0 20 20" fill="currentColor">
+                                        <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" />
+                                    </svg>
+                                    Sharing your location
+                                `;
+                },
+                (error) => {
+                  console.error("Geolocation error:", error);
+                  alert(
+                    "Error accessing your location. Please make sure location services are enabled."
+                  );
+                  shareLocationBtn.innerHTML = `
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                                        <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" />
+                                    </svg>
+                                    Share My Location
+                                `;
+                },
+                {
+                  enableHighAccuracy: true,
+                  maximumAge: 0,
+                  timeout: 5000,
+                }
+              );
+            } else {
+              alert("Geolocation is not supported by this browser.");
+            }
+          });
+
+          cancelBtn.addEventListener("click", () => {
+            window.close();
+          });
+        }
+
+        function showTrackerCreatedDialog(url, name, duration) {
+          const dialog = document.createElement("div");
+          dialog.className =
+            "fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50";
+          dialog.innerHTML = `
+                    <div class="bg-white rounded-xl p-6 max-w-md w-full shadow-xl">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="text-xl font-semibold text-gray-800">Tracking Link Created</h3>
+                            <button id="closeDialogBtn" class="text-gray-400 hover:text-gray-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                        
+                        <div class="space-y-4">
+                            <p class="text-gray-600">
+                                You've created the tracker "<span class="font-medium">${name}</span>" that will be active for <span class="font-medium">${duration} hours</span>.
+                            </p>
+                            
+                            <div class="flex items-start">
+                                <input type="text" value="${url}" readonly class="flex-1 px-3 py-2 border border-gray-300 rounded-l-md focus:outline-none text-sm">
+                                <button id="copyDialogBtn" class="copy-btn bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-r-md font-medium text-sm">
+                                    Copy
+                                </button>
+                            </div>
+                            
+                            <p class="text-sm text-gray-500">
+                                Share this link with the person you want to track. When they open it and allow location access, you'll see their location here.
+                            </p>
+                        </div>
+                    </div>
+                `;
+
+          document.body.appendChild(dialog);
+
+          const closeDialogBtn = dialog.querySelector("#closeDialogBtn");
+          const copyDialogBtn = dialog.querySelector("#copyDialogBtn");
+
+          closeDialogBtn.addEventListener("click", () => {
+            document.body.removeChild(dialog);
+          });
+
+          copyDialogBtn.addEventListener("click", () => {
+            const input = dialog.querySelector("input");
+            input.select();
+            document.execCommand("copy");
+
+            // Show feedback
+            const originalText = copyDialogBtn.textContent;
+            copyDialogBtn.textContent = "Copied!";
+            copyDialogBtn.classList.add("bg-green-600");
+            copyDialogBtn.classList.remove("bg-blue-600", "hover:bg-blue-700");
+
+            setTimeout(() => {
+              copyDialogBtn.textContent = originalText;
+              copyDialogBtn.classList.remove("bg-green-600");
+              copyDialogBtn.classList.add("bg-blue-600", "hover:bg-blue-700");
+            }, 2000);
+          });
+        }
+
+        // For demo purposes, start simulating location updates after a delay
+        setTimeout(() => {
+          if (!trackerIdFromUrl && currentTracker.id) {
+            simulateLocationUpdate();
+          }
+        }, 3000);
+      });
+    </script>
+  </body>
+</html>
